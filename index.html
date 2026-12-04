@@ -58,7 +58,7 @@ body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:
 .clock .day{font-family:var(--display);font-weight:800;font-size:5.4vmin;line-height:1.05}
 .clock .date{font-size:2.9vmin;font-weight:600;margin-top:0.8vmin}
 .clock .lunar{font-size:2.3vmin;color:var(--mute);margin-top:0.6vmin}
-@media (orientation:landscape){ .clock{grid-template-columns:1fr} .clock .time{font-size:21vmin} }
+@media (orientation:landscape){ .clock{grid-template-columns:1fr} .clock .time{font-size:20vmin} }
 </style>
   <div class="clock">
     <div class="time num" id="time">--<i>:</i>--</div>
@@ -109,20 +109,26 @@ body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:
   </div>
 
 <style>
-.gym{grid-area:gym;align-self:end}
-.gym .row{display:grid;grid-template-columns:1fr auto;align-items:baseline;margin-bottom:1.2vmin}
-.gym .row em{font-style:normal;font-size:1.8vmin;color:var(--fire);font-weight:600}
-.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-gap:1vmin;gap:1vmin}
-.week div{border:0.25vmin solid var(--line);border-radius:1.2vmin;padding:1.2vmin 0.4vmin;text-align:center}
-.week small{display:block;font-size:1.7vmin;color:var(--mute);font-weight:600}
-.week strong{display:block;font-family:var(--display);font-weight:800;font-size:2.7vmin;margin-top:0.3vmin}
-.week .today{background:var(--ink);border-color:var(--ink)}
-.week .today small,.week .today strong{color:var(--paper)}
-.week .rest strong{color:var(--mute);font-weight:600}
+.gym{grid-area:gym;align-self:end;border:0.3vmin solid var(--ink);border-radius:1.6vmin;padding:2vmin 2.4vmin;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-gap:2vmin;gap:2vmin;align-items:center}
+.gym .next{font-family:var(--display);font-weight:800;font-size:6vmin;line-height:1;margin:0.6vmin 0}
+.gym .next.done{color:var(--ok)}
+.gym .moves{font-size:2.1vmin}
+.gym .last{font-size:2vmin;color:var(--mute);margin-top:0.6vmin}
+.gym .btns{display:grid;grid-gap:1.2vmin;gap:1.2vmin}
+.gym button{font-family:var(--display);font-weight:800;font-size:2.3vmin;border-radius:1.2vmin;padding:1.6vmin 2.2vmin;border:0.3vmin solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;-webkit-appearance:none;white-space:nowrap}
+.gym button.ghost{background:transparent;color:var(--ink)}
 </style>
   <div class="gym">
-    <div class="row"><span class="label">Lịch tập tuần này</span><em>lịch mẫu, chờ Sếp chốt</em></div>
-    <div class="week" id="week"></div>
+    <div>
+      <div class="label" id="gymLabel">Buổi tập kế tiếp</div>
+      <div class="next" id="gymNext">&nbsp;</div>
+      <div class="moves" id="gymMoves">&nbsp;</div>
+      <div class="last" id="gymLast">&nbsp;</div>
+    </div>
+    <div class="btns">
+      <button type="button" id="gymDone">ĐÃ TẬP XONG</button>
+      <button type="button" class="ghost" id="gymSwap">ĐỔI BUỔI</button>
+    </div>
   </div>
 </div>
 
@@ -133,8 +139,13 @@ var CFG = {
     { name: 'Việt Trì', lat: 21.32, lon: 105.40 },
     { name: 'Hòa Bình', lat: 20.82, lon: 105.34 }
   ],
-  // Lịch tập theo thứ: 0 = Chủ nhật ... 6 = Thứ Bảy. Đây là lịch mẫu, sửa tại đây.
-  gym: ['Nghỉ', 'Push', 'Pull', 'Leg', 'Push', 'Pull', 'Leg'],
+  // Vòng xoay buổi tập và bài của từng buổi (theo giáo án trong My PT).
+  gymOrder: ['Push', 'Pull', 'Leg'],
+  gymMoves: {
+    Push: 'Chest Press · Pec Deck · Shoulder Press · Triceps Pushdown · Lateral Raise',
+    Pull: 'Lat Pulldown · Cable Row · Cable Bicep · Calf Raise',
+    Leg: 'Leg Press · Bulgarian Split Squat · Prone Leg Curl · Calf Raise'
+  },
   refreshMin: 15,
   nightFrom: 22, nightTo: 5.5
 };
@@ -231,14 +242,44 @@ function tick() {
     $('date').innerHTML = n.getDate() + ' tháng ' + (n.getMonth() + 1) + ', ' + n.getFullYear();
     var l = solarToLunar(n.getDate(), n.getMonth() + 1, n.getFullYear());
     $('lunar').innerHTML = 'Âm lịch ' + l.d + '/' + l.m + (l.leap ? ' nhuận' : '') + ' · năm ' + canChi(l.y);
-    var html = '', order = [1, 2, 3, 4, 5, 6, 0];
-    for (var i = 0; i < 7; i++) {
-      var d = order[i], cls = (d === n.getDay() ? 'today' : '') + (CFG.gym[d] === 'Nghỉ' ? ' rest' : '');
-      html += '<div class="' + cls + '"><small>' + SHORT[d] + '</small><strong>' + esc(CFG.gym[d]) + '</strong></div>';
-    }
-    $('week').innerHTML = html;
+    renderGym();
   }
 }
+
+/* ---------- Lịch tập: chạm để ghi, lưu ngay trên máy ---------- */
+var gym = { next: 'Push', log: [] };
+try { var g0 = JSON.parse(localStorage.getItem('fl_gym') || 'null'); if (g0 && g0.next && g0.log) { gym = g0; } } catch (e) {}
+function saveGym() { try { localStorage.setItem('fl_gym', JSON.stringify(gym)); } catch (e) {} }
+function dayKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function daysAgo(key) {
+  var p = key.split('-'), then = new Date(+p[0], +p[1] - 1, +p[2]), n = new Date();
+  var today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  return Math.round((today.getTime() - then.getTime()) / 86400000);
+}
+function after(s) { var o = CFG.gymOrder, i = o.indexOf(s); return o[(i + 1) % o.length]; }
+function renderGym() {
+  var last = gym.log.length ? gym.log[gym.log.length - 1] : null;
+  var doneToday = last && last.d === dayKey(new Date());
+  var show = doneToday ? last.s : gym.next;
+  $('gymLabel').innerHTML = doneToday ? 'Hôm nay đã tập' : 'Buổi tập kế tiếp';
+  $('gymNext').innerHTML = esc(show.toUpperCase()) + (doneToday ? ' ✓' : '');
+  $('gymNext').className = 'next' + (doneToday ? ' done' : '');
+  $('gymMoves').innerHTML = esc(CFG.gymMoves[show] || '');
+  var txt;
+  if (doneToday) { txt = 'Buổi sau: ' + gym.next + ' · treo xà 60 giây sau buổi tập'; }
+  else if (last) { var n = daysAgo(last.d); txt = 'Gần nhất: ' + last.s + ' · ' + (n === 1 ? 'hôm qua' : n + ' ngày trước') + ' · treo xà 60 giây trước và sau'; }
+  else { txt = 'Chưa ghi buổi nào · chạm ĐỔI BUỔI để chọn đúng buổi kế tiếp'; }
+  $('gymLast').innerHTML = esc(txt);
+  $('gymDone').innerHTML = doneToday ? 'HOÀN TÁC' : 'ĐÃ TẬP XONG';
+  $('gymSwap').style.display = doneToday ? 'none' : '';
+}
+$('gymDone').onclick = function () {
+  var last = gym.log.length ? gym.log[gym.log.length - 1] : null;
+  if (last && last.d === dayKey(new Date())) { gym.log.pop(); gym.next = last.s; }
+  else { gym.log.push({ d: dayKey(new Date()), s: gym.next }); gym.next = after(gym.next); if (gym.log.length > 60) { gym.log.shift(); } }
+  saveGym(); renderGym();
+};
+$('gymSwap').onclick = function () { gym.next = after(gym.next); saveGym(); renderGym(); };
 
 /* ---------- Thời tiết (Open-Meteo, không cần khóa) ---------- */
 var WMO = { 0: 'Trời quang', 1: 'Ít mây', 2: 'Mây rải rác', 3: 'Nhiều mây', 45: 'Sương mù', 48: 'Sương mù',
