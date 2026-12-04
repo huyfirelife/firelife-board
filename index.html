@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="FireLife">
+<title>Bảng trực FireLife</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* Bố cục: một màn hình, đọc lướt từ xa. Giờ to nhất, rồi thời tiết hai đầu tuyến, kết luận đường, lịch tập.
+   Một thế giới hình ảnh duy nhất: giấy sáng ban ngày, tự chuyển nền tối sau 22h (theo đồng hồ máy). */
+:root{
+  --paper:#f3f1ec; --ink:#16181b; --mute:#6c7076; --line:#cfccc4; --fill:#e4e1d9;
+  --fire:#d8431a; --ok:#1f7a4d; --warn:#b97a00; --bad:#b3261e;
+  --display:"Be Vietnam Pro",-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --body:"Be Vietnam Pro",-apple-system,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+html.night{ --paper:#0c0d0e; --ink:#9a9790; --mute:#5d5f62; --line:#26282b; --fill:#1a1c1e;
+  --fire:#8a3216; --ok:#2c6b4b; --warn:#7d5a12; --bad:#7c2a25; color-scheme:dark; }
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:2.2vmin;line-height:1.3;
+  -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none}
+.num{font-family:var(--display);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-0.03em}
+.label{font-size:1.9vmin;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.board{min-height:100%;padding:3vmin 3.5vmin;display:grid;grid-gap:2.6vmin;gap:2.6vmin;
+  grid-template-columns:1fr;grid-template-rows:auto auto 1fr auto auto;
+  grid-template-areas:"top" "clock" "wx" "road" "gym"}
+@media (orientation:landscape){
+  .board{grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-rows:auto auto auto 1fr;
+    grid-template-areas:"top top" "clock wx" "road wx" "gym wx"}
+}
+.top{grid-area:top;display:grid;grid-template-columns:1fr auto;align-items:baseline;
+  border-bottom:0.5vmin solid var(--ink);padding-bottom:1.4vmin}
+.top b{font-family:var(--display);font-weight:800;font-size:2.6vmin;letter-spacing:0.04em}
+.top b i{font-style:normal;color:var(--fire)}
+.top span{font-size:1.9vmin;color:var(--mute)}
+</style>
+<div class="board">
+  <div class="top">
+    <b>FIRE<i>LIFE</i> &nbsp;·&nbsp; Cháy hết mình. Sống kỷ luật.</b>
+    <span id="stamp">đang tải số liệu</span>
+  </div>
+
+<style>
+.clock{grid-area:clock;display:grid;grid-template-columns:auto 1fr;grid-gap:3vmin;gap:3vmin;align-items:center}
+.clock .time{font-size:23vmin;line-height:0.86}
+.clock .time i{font-style:normal;color:var(--fire)}
+.clock .day{font-family:var(--display);font-weight:800;font-size:5.4vmin;line-height:1.05}
+.clock .date{font-size:2.9vmin;font-weight:600;margin-top:0.8vmin}
+.clock .lunar{font-size:2.3vmin;color:var(--mute);margin-top:0.6vmin}
+@media (orientation:landscape){ .clock{grid-template-columns:1fr} .clock .time{font-size:21vmin} }
+</style>
+  <div class="clock">
+    <div class="time num" id="time">--<i>:</i>--</div>
+    <div>
+      <div class="day" id="day">&nbsp;</div>
+      <div class="date" id="date">&nbsp;</div>
+      <div class="lunar" id="lunar">&nbsp;</div>
+    </div>
+  </div>
+
+<style>
+.wx{grid-area:wx;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-gap:2.4vmin;gap:2.4vmin;align-content:start}
+.city{border:0.3vmin solid var(--ink);border-radius:1.6vmin;padding:2.2vmin 2.4vmin;display:grid;grid-gap:1.4vmin;gap:1.4vmin;align-content:start}
+.city .head{display:grid;grid-template-columns:1fr auto;align-items:center}
+.city .temp{font-size:13vmin;line-height:0.9}
+.city .temp sup{font-size:5vmin;vertical-align:top;position:relative;top:1vmin;color:var(--mute)}
+.city .cond{font-size:2.8vmin;font-weight:600}
+.city .facts{font-size:2.2vmin;color:var(--mute)}
+.pill{display:inline-block;font-size:1.9vmin;font-weight:800;padding:0.5vmin 1.4vmin;border-radius:5vmin;color:var(--paper);background:var(--mute);white-space:nowrap}
+.pill.ok{background:var(--ok)} .pill.warn{background:var(--warn)} .pill.bad{background:var(--bad)}
+.rain{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-gap:0.5vmin;gap:0.5vmin;align-items:end;margin-top:0.6vmin}
+.rain .col{text-align:center;font-size:1.6vmin;color:var(--mute);font-variant-numeric:tabular-nums}
+.rain .track{height:8vmin;background:var(--fill);border-radius:0.5vmin;position:relative;overflow:hidden;margin-bottom:0.5vmin}
+.rain .bar{position:absolute;left:0;right:0;bottom:0;background:var(--ink)}
+.rain .bar.hot{background:var(--fire)}
+.rain .col.now{color:var(--ink);font-weight:800}
+</style>
+  <div class="wx">
+    <div class="city" id="c0"></div>
+    <div class="city" id="c1"></div>
+  </div>
+
+<style>
+.road{grid-area:road;display:grid;grid-template-columns:auto 1fr;grid-gap:2.4vmin;gap:2.4vmin;align-items:center;
+  background:var(--fill);border-radius:1.6vmin;padding:2vmin 2.4vmin}
+.verdict{font-family:var(--display);font-weight:800;font-size:3.6vmin;color:var(--paper);background:var(--mute);
+  padding:0.9vmin 2.2vmin;border-radius:1.2vmin;white-space:nowrap}
+.verdict.ok{background:var(--ok)} .verdict.warn{background:var(--warn)} .verdict.bad{background:var(--bad)}
+.road .why{font-size:2.3vmin}
+@media (orientation:landscape){ .road{grid-template-columns:minmax(0,1fr)} .verdict{justify-self:start} }
+</style>
+  <div class="road">
+    <div class="verdict" id="verdict">ĐANG TẢI</div>
+    <div>
+      <div class="label">Tuyến Việt Trì ⇄ Hòa Bình · 6 giờ tới</div>
+      <div class="why" id="why">&nbsp;</div>
+    </div>
+  </div>
+
+<style>
+.gym{grid-area:gym;align-self:end}
+.gym .row{display:grid;grid-template-columns:1fr auto;align-items:baseline;margin-bottom:1.2vmin}
+.gym .row em{font-style:normal;font-size:1.8vmin;color:var(--fire);font-weight:600}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-gap:1vmin;gap:1vmin}
+.week div{border:0.25vmin solid var(--line);border-radius:1.2vmin;padding:1.2vmin 0.4vmin;text-align:center}
+.week small{display:block;font-size:1.7vmin;color:var(--mute);font-weight:600}
+.week strong{display:block;font-family:var(--display);font-weight:800;font-size:2.7vmin;margin-top:0.3vmin}
+.week .today{background:var(--ink);border-color:var(--ink)}
+.week .today small,.week .today strong{color:var(--paper)}
+.week .rest strong{color:var(--mute);font-weight:600}
+</style>
+  <div class="gym">
+    <div class="row"><span class="label">Lịch tập tuần này</span><em>lịch mẫu, chờ Sếp chốt</em></div>
+    <div class="week" id="week"></div>
+  </div>
+</div>
+
+<script>
+/* Viết theo chuẩn cũ (ES5) để Safari trên iOS 12 chạy được. */
+var CFG = {
+  cities: [
+    { name: 'Việt Trì', lat: 21.32, lon: 105.40 },
+    { name: 'Hòa Bình', lat: 20.82, lon: 105.34 }
+  ],
+  // Lịch tập theo thứ: 0 = Chủ nhật ... 6 = Thứ Bảy. Đây là lịch mẫu, sửa tại đây.
+  gym: ['Nghỉ', 'Push', 'Pull', 'Leg', 'Push', 'Pull', 'Leg'],
+  refreshMin: 15,
+  nightFrom: 22, nightTo: 5.5
+};
+
+function $(id) { return document.getElementById(id); }
+function pad(n) { return n < 10 ? '0' + n : '' + n; }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+/* ---------- Âm lịch (thuật toán Hồ Ngọc Đức, múi giờ +7) ---------- */
+function INT(d) { return Math.floor(d); }
+function jdFromDate(dd, mm, yy) {
+  var a = INT((14 - mm) / 12), y = yy + 4800 - a, m = mm + 12 * a - 3;
+  return dd + INT((153 * m + 2) / 5) + 365 * y + INT(y / 4) - INT(y / 100) + INT(y / 400) - 32045;
+}
+function newMoon(k) {
+  var T = k / 1236.85, T2 = T * T, T3 = T2 * T, dr = Math.PI / 180;
+  var Jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3;
+  Jd1 += 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);
+  var M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;
+  var Mpr = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;
+  var F = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+  var C1 = (0.1734 - 0.000393 * T) * Math.sin(M * dr) + 0.0021 * Math.sin(2 * dr * M);
+  C1 = C1 - 0.4068 * Math.sin(Mpr * dr) + 0.0161 * Math.sin(dr * 2 * Mpr);
+  C1 = C1 - 0.0004 * Math.sin(dr * 3 * Mpr);
+  C1 = C1 + 0.0104 * Math.sin(dr * 2 * F) - 0.0051 * Math.sin(dr * (M + Mpr));
+  C1 = C1 - 0.0074 * Math.sin(dr * (M - Mpr)) + 0.0004 * Math.sin(dr * (2 * F + M));
+  C1 = C1 - 0.0004 * Math.sin(dr * (2 * F - M)) - 0.0006 * Math.sin(dr * (2 * F + Mpr));
+  C1 = C1 + 0.0010 * Math.sin(dr * (2 * F - Mpr)) + 0.0005 * Math.sin(dr * (2 * Mpr + M));
+  var deltat;
+  if (T < -11) { deltat = 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3; }
+  else { deltat = -0.000278 + 0.000265 * T + 0.000262 * T2; }
+  return Jd1 + C1 - deltat;
+}
+function newMoonDay(k, tz) { return INT(newMoon(k) + 0.5 + tz / 24); }
+function sunLongitude(jdn, tz) {
+  var T = (jdn - 2451545.5 - tz / 24) / 36525, T2 = T * T, dr = Math.PI / 180;
+  var M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+  var L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+  var DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * Math.sin(dr * M);
+  DL = DL + (0.019993 - 0.000101 * T) * Math.sin(dr * 2 * M) + 0.000290 * Math.sin(dr * 3 * M);
+  var L = (L0 + DL) * dr;
+  L = L - Math.PI * 2 * (INT(L / (Math.PI * 2)));
+  return INT(L / Math.PI * 6);
+}
+function lunarMonth11(yy, tz) {
+  var off = jdFromDate(31, 12, yy) - 2415021;
+  var k = INT(off / 29.530588853);
+  var nm = newMoonDay(k, tz);
+  if (sunLongitude(nm, tz) >= 9) { nm = newMoonDay(k - 1, tz); }
+  return nm;
+}
+function leapMonthOffset(a11, tz) {
+  var k = INT((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+  var last = 0, i = 1, arc = sunLongitude(newMoonDay(k + i, tz), tz);
+  do { last = arc; i++; arc = sunLongitude(newMoonDay(k + i, tz), tz); } while (arc != last && i < 14);
+  return i - 1;
+}
+function solarToLunar(dd, mm, yy) {
+  var tz = 7, dayNumber = jdFromDate(dd, mm, yy);
+  var k = INT((dayNumber - 2415021.076998695) / 29.530588853);
+  var monthStart = newMoonDay(k + 1, tz);
+  if (monthStart > dayNumber) { monthStart = newMoonDay(k, tz); }
+  var a11 = lunarMonth11(yy, tz), b11 = a11, lunarYear;
+  if (a11 >= monthStart) { lunarYear = yy; a11 = lunarMonth11(yy - 1, tz); }
+  else { lunarYear = yy + 1; b11 = lunarMonth11(yy + 1, tz); }
+  var lunarDay = dayNumber - monthStart + 1;
+  var diff = INT((monthStart - a11) / 29);
+  var leap = false, lunarMonth = diff + 11;
+  if (b11 - a11 > 365) {
+    var lo = leapMonthOffset(a11, tz);
+    if (diff >= lo) { lunarMonth = diff + 10; if (diff == lo) { leap = true; } }
+  }
+  if (lunarMonth > 12) { lunarMonth -= 12; }
+  if (lunarMonth >= 11 && diff < 4) { lunarYear -= 1; }
+  return { d: lunarDay, m: lunarMonth, y: lunarYear, leap: leap };
+}
+var CAN = ['Giáp', 'Ất', 'Bính', 'Đinh', 'Mậu', 'Kỷ', 'Canh', 'Tân', 'Nhâm', 'Quý'];
+var CHI = ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'];
+function canChi(y) { return CAN[(y + 6) % 10] + ' ' + CHI[(y + 8) % 12]; }
+
+/* ---------- Đồng hồ, ngày, lịch tập ---------- */
+var DAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+var SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+var lastDayKey = '';
+function tick() {
+  var n = new Date(), h = n.getHours() + n.getMinutes() / 60;
+  $('time').innerHTML = pad(n.getHours()) + '<i>:</i>' + pad(n.getMinutes());
+  var night = (h >= CFG.nightFrom || h < CFG.nightTo);
+  document.documentElement.className = night ? 'night' : '';
+  var key = n.getFullYear() + '-' + n.getMonth() + '-' + n.getDate();
+  if (key !== lastDayKey) {
+    lastDayKey = key;
+    $('day').innerHTML = DAYS[n.getDay()];
+    $('date').innerHTML = n.getDate() + ' tháng ' + (n.getMonth() + 1) + ', ' + n.getFullYear();
+    var l = solarToLunar(n.getDate(), n.getMonth() + 1, n.getFullYear());
+    $('lunar').innerHTML = 'Âm lịch ' + l.d + '/' + l.m + (l.leap ? ' nhuận' : '') + ' · năm ' + canChi(l.y);
+    var html = '', order = [1, 2, 3, 4, 5, 6, 0];
+    for (var i = 0; i < 7; i++) {
+      var d = order[i], cls = (d === n.getDay() ? 'today' : '') + (CFG.gym[d] === 'Nghỉ' ? ' rest' : '');
+      html += '<div class="' + cls + '"><small>' + SHORT[d] + '</small><strong>' + esc(CFG.gym[d]) + '</strong></div>';
+    }
+    $('week').innerHTML = html;
+  }
+}
+
+/* ---------- Thời tiết (Open-Meteo, không cần khóa) ---------- */
+var WMO = { 0: 'Trời quang', 1: 'Ít mây', 2: 'Mây rải rác', 3: 'Nhiều mây', 45: 'Sương mù', 48: 'Sương mù',
+  51: 'Mưa phùn nhẹ', 53: 'Mưa phùn', 55: 'Mưa phùn dày', 56: 'Mưa phùn lạnh', 57: 'Mưa phùn lạnh',
+  61: 'Mưa nhỏ', 63: 'Mưa vừa', 65: 'Mưa to', 66: 'Mưa lạnh', 67: 'Mưa lạnh to',
+  80: 'Mưa rào nhẹ', 81: 'Mưa rào', 82: 'Mưa rào to', 95: 'Dông', 96: 'Dông, mưa đá', 99: 'Dông, mưa đá' };
+function aqiClass(a) { return a <= 50 ? ['ok', 'Tốt'] : a <= 100 ? ['warn', 'Trung bình'] : a <= 150 ? ['bad', 'Kém'] : a <= 200 ? ['bad', 'Xấu'] : ['bad', 'Rất xấu']; }
+
+function getJSON(url, cb) {
+  var x = new XMLHttpRequest(), done = false;
+  function fin(e, d) { if (!done) { done = true; cb(e, d); } }
+  try {
+    x.open('GET', url, true); x.timeout = 20000;
+    x.onload = function () {
+      if (x.status >= 200 && x.status < 300) { try { fin(null, JSON.parse(x.responseText)); } catch (e) { fin(e); } }
+      else { fin(new Error('HTTP ' + x.status)); }
+    };
+    x.onerror = function () { fin(new Error('mạng')); };
+    x.ontimeout = function () { fin(new Error('quá giờ')); };
+    x.send();
+  } catch (e) { fin(e); }
+}
+
+/* Số liệu mẫu, chỉ hiện khi chưa từng tải được số thật (ví dụ ở bản xem trước). */
+var SAMPLE = [
+  { temp: 21, code: 3, hi: 23, lo: 17, hum: 78, aqi: 132, rain: [10, 10, 15, 20, 35, 45, 65, 70, 50, 30, 20, 10] },
+  { temp: 20, code: 61, hi: 22, lo: 16, hum: 85, aqi: 74, rain: [40, 55, 70, 80, 75, 60, 40, 30, 20, 15, 10, 10] }
+];
+var data = [null, null], isSample = false, lastOk = null;
+
+function parse(w, a) {
+  var n = new Date();
+  var key = n.getFullYear() + '-' + pad(n.getMonth() + 1) + '-' + pad(n.getDate()) + 'T' + pad(n.getHours()) + ':00';
+  var times = w.hourly.time, start = 0, i;
+  for (i = 0; i < times.length; i++) { if (times[i] === key) { start = i; break; } }
+  var rain = [];
+  for (i = start; i < start + 12 && i < times.length; i++) {
+    var p = w.hourly.precipitation_probability[i];
+    rain.push(p == null ? 0 : p);
+  }
+  return {
+    temp: Math.round(w.current.temperature_2m), code: w.current.weather_code,
+    hum: Math.round(w.current.relative_humidity_2m),
+    hi: Math.round(w.daily.temperature_2m_max[0]), lo: Math.round(w.daily.temperature_2m_min[0]),
+    aqi: (a && a.current && a.current.us_aqi != null) ? Math.round(a.current.us_aqi) : null, rain: rain
+  };
+}
+
+function loadCity(i, cb) {
+  var c = CFG.cities[i], q = 'latitude=' + c.lat + '&longitude=' + c.lon + '&timezone=Asia%2FBangkok';
+  getJSON('https://api.open-meteo.com/v1/forecast?' + q +
+    '&current=temperature_2m,relative_humidity_2m,weather_code&hourly=precipitation_probability' +
+    '&daily=temperature_2m_max,temperature_2m_min&forecast_days=2', function (e, w) {
+    if (e || !w || !w.current || !w.hourly || !w.daily) { cb(false); return; }
+    getJSON('https://air-quality-api.open-meteo.com/v1/air-quality?' + q + '&current=us_aqi', function (e2, a) {
+      try { data[i] = parse(w, e2 ? null : a); cb(true); } catch (err) { cb(false); }
+    });
+  });
+}
+
+function refresh() {
+  var left = CFG.cities.length, okAll = true;
+  function one(ok) {
+    if (!ok) { okAll = false; }
+    if (--left === 0) {
+      if (okAll) {
+        isSample = false; lastOk = new Date();
+        try { localStorage.setItem('fl_wx', JSON.stringify({ t: lastOk.getTime(), d: data })); } catch (e) {}
+      } else if (!data[0] || !data[1]) { data = SAMPLE.slice(); isSample = true; }
+      render();
+    }
+  }
+  for (var i = 0; i < CFG.cities.length; i++) { loadCity(i, one); }
+}
+
+function render() {
+  var hour = new Date().getHours(), worst = 0, worstAt = -1, worstCity = '';
+  for (var i = 0; i < CFG.cities.length; i++) {
+    var d = data[i]; if (!d) { continue; }
+    var bars = '';
+    for (var j = 0; j < 12; j++) {
+      var p = d.rain[j] == null ? 0 : d.rain[j];
+      if (j < 6 && p > worst) { worst = p; worstAt = (hour + j) % 24; worstCity = CFG.cities[i].name; }
+      bars += '<div class="col' + (j === 0 ? ' now' : '') + '"><div class="track"><div class="bar' + (p >= 60 ? ' hot' : '') +
+        '" style="height:' + Math.max(p, 2) + '%"></div></div>' + pad((hour + j) % 24) + '</div>';
+    }
+    var aq = d.aqi == null ? '' : '<span class="pill ' + aqiClass(d.aqi)[0] + '">AQI ' + d.aqi + ' · ' + aqiClass(d.aqi)[1] + '</span>';
+    $('c' + i).innerHTML =
+      '<div class="head"><span class="label">' + esc(CFG.cities[i].name) + '</span>' + aq + '</div>' +
+      '<div class="temp num">' + d.temp + '<sup>°</sup></div>' +
+      '<div class="cond">' + (WMO[d.code] || 'Không rõ') + '</div>' +
+      '<div class="facts">Cao ' + d.hi + '° · Thấp ' + d.lo + '° · Ẩm ' + d.hum + '%</div>' +
+      '<div class="label" style="margin-top:0.8vmin">Khả năng mưa 12 giờ tới</div>' +
+      '<div class="rain">' + bars + '</div>';
+  }
+  var v = $('verdict');
+  if (worst >= 60) { v.className = 'verdict bad'; v.innerHTML = 'MƯA, GIẢM TỐC'; }
+  else if (worst >= 30) { v.className = 'verdict warn'; v.innerHTML = 'CÓ THỂ MƯA'; }
+  else { v.className = 'verdict ok'; v.innerHTML = 'KHÔ RÁO'; }
+  $('why').innerHTML = worst >= 30
+    ? 'Cao nhất ' + worst + '% lúc ' + pad(worstAt) + ':00 tại ' + esc(worstCity) + '.'
+    : 'Khả năng mưa cao nhất chỉ ' + worst + '% ở cả hai đầu tuyến.';
+  if (isSample) { $('stamp').innerHTML = 'SỐ LIỆU MẪU · chưa tải được thời tiết thật'; $('stamp').style.color = 'var(--fire)'; }
+  else if (lastOk) { $('stamp').innerHTML = 'thời tiết cập nhật ' + pad(lastOk.getHours()) + ':' + pad(lastOk.getMinutes()); $('stamp').style.color = ''; }
+}
+
+/* ---------- Khởi động ---------- */
+try {
+  var saved = JSON.parse(localStorage.getItem('fl_wx') || 'null');
+  if (saved && saved.d && saved.d[0] && saved.d[1] && (new Date().getTime() - saved.t) < 3 * 3600 * 1000) {
+    data = saved.d; lastOk = new Date(saved.t); render();
+  }
+} catch (e) {}
+tick(); refresh();
+setInterval(tick, 5000);
+setInterval(refresh, CFG.refreshMin * 60 * 1000);
+setTimeout(function () { try { location.reload(); } catch (e) {} }, 6 * 3600 * 1000);
+</script>
+</body>
+</html>
