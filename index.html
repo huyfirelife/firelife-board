@@ -87,14 +87,15 @@ body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:
 .rain .col.now{color:var(--ink);font-weight:800}
 .todo{grid-area:todo;display:none;align-self:start;border:0.3vmin solid var(--ink);border-radius:1.6vmin;padding:1.6vmin 2.4vmin}
 .todo.on{display:block}
-.todo .head{display:grid;grid-template-columns:1fr auto;align-items:baseline;margin-bottom:0.8vmin}
-.todo .head span+span{font-size:1.8vmin;color:var(--mute)}
-.todo li{list-style:none;display:grid;grid-template-columns:13vmin minmax(0,1fr);grid-gap:1.4vmin;gap:1.4vmin;align-items:baseline;font-size:2.4vmin;font-weight:600;padding:0.6vmin 0;border-top:0.2vmin solid var(--line)}
-.todo li b{font-family:var(--display);font-weight:800;font-size:2.2vmin;font-variant-numeric:tabular-nums;color:var(--fire)}
-.todo li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.todo li.tmr,.todo li.past{color:var(--mute);font-weight:400}
-.todo li.tmr b,.todo li.past b{color:var(--mute)}
-.todo li.none{display:block;border-top:0;color:var(--mute);font-weight:400}
+.days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:2.4vmin;gap:2.4vmin}
+.day h3{font-size:1.9vmin;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:var(--mute);padding-bottom:0.7vmin;border-bottom:0.3vmin solid var(--line)}
+.day.now h3{color:var(--fire);border-bottom-color:var(--ink)}
+.day p{font-size:2.1vmin;line-height:1.25;font-weight:600;margin-top:0.6vmin;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.day p+p{border-top:0.2vmin solid var(--line);padding-top:0.5vmin}
+.day p b{font-family:var(--display);font-weight:800;font-variant-numeric:tabular-nums;color:var(--fire);margin-right:0.8vmin}
+.day p.past,.day p.none,.day p.more{color:var(--mute);font-weight:400}
+.day p.past b{color:var(--mute)}
+.day p.more{border-top:0;padding-top:0}
 </style>
   <div class="wx">
     <div class="city" id="c0"></div>
@@ -111,8 +112,7 @@ body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:
 @media (orientation:landscape){ .road{grid-template-columns:minmax(0,1fr)} .verdict{justify-self:start} }
 </style>
   <div class="todo" id="todo">
-    <div class="head"><span class="label">Nhắc việc</span><span id="todoMore"></span></div>
-    <ul id="todoList"></ul>
+    <div class="days" id="todoList"></div>
   </div>
 
   <div class="road">
@@ -265,21 +265,24 @@ function renderTodo() {
   var box = $('todo');
   if (!calId) { box.className = 'todo'; return; }
   box.className = 'todo on';
-  if (!todo) { $('todoList').innerHTML = '<li class="none">Đang tải lịch nhắc việc…</li>'; return; }
-  var n = new Date(), hm = pad(n.getHours()) + ':' + pad(n.getMinutes());
-  var diff = daysAgo(todo.day), list = [], max = window.innerHeight > window.innerWidth ? 5 : 4, i;
-  for (i = 0; i < todo.items.length; i++) {
-    var it = todo.items[i], d = it.d - diff;
-    if (d === 0 || d === 1) { list.push({ t: it.t, h: it.h, d: d, past: d === 0 && !it.a && it.h && it.h < hm }); }
+  if (!todo) { $('todoList').innerHTML = '<div class="day"><p class="none">Đang tải lịch…</p></div>'; return; }
+  var n = new Date(), hm = pad(n.getHours()) + ':' + pad(n.getMinutes()), diff = daysAgo(todo.day), max = 3, html = '';
+  for (var k = 0; k < 3; k++) {
+    var date = new Date(n.getFullYear(), n.getMonth(), n.getDate() + k), list = [], i;
+    for (i = 0; i < todo.items.length; i++) {
+      var it = todo.items[i];
+      if (it.d - diff === k) { list.push({ t: it.t, h: it.h, past: k === 0 && !it.a && it.h && it.h < hm }); }
+    }
+    for (i = 0; list.length > max && i < list.length; ) { if (list[i].past) { list.splice(i, 1); } else { i++; } }
+    html += '<div class="day' + (k === 0 ? ' now' : '') + '"><h3>' + (k === 0 ? 'Hôm nay' : DAYS[date.getDay()]) + ' · ' + date.getDate() + '/' + (date.getMonth() + 1) + '</h3>';
+    for (i = 0; i < list.length && i < max; i++) {
+      html += '<p' + (list[i].past ? ' class="past"' : '') + '><b>' + (list[i].h || 'Cả ngày') + '</b>' + esc(list[i].t) + '</p>';
+    }
+    if (!list.length) { html += '<p class="none">Trống</p>'; }
+    if (list.length > max) { html += '<p class="more">+' + (list.length - max) + ' việc nữa</p>'; }
+    html += '</div>';
   }
-  for (i = 0; list.length > max && i < list.length; ) { if (list[i].past) { list.splice(i, 1); } else { i++; } }
-  var html = '';
-  for (i = 0; i < list.length && i < max; i++) {
-    var x = list[i], when = x.d === 1 ? 'Mai' + (x.h ? ' ' + x.h : '') : (x.h || 'Cả ngày');
-    html += '<li class="' + (x.d === 1 ? 'tmr' : (x.past ? 'past' : '')) + '"><b>' + when + '</b><span>' + esc(x.t) + '</span></li>';
-  }
-  $('todoList').innerHTML = html || '<li class="none">Hôm nay và ngày mai không có việc nào.</li>';
-  $('todoMore').innerHTML = list.length > max ? '+' + (list.length - max) + ' việc nữa' : '';
+  $('todoList').innerHTML = html;
 }
 
 /* ---------- Thời tiết (Open-Meteo, không cần khóa) ---------- */
