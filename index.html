@@ -33,11 +33,11 @@ body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:
 
 <style>
 .board{min-height:100%;padding:3vmin 3.5vmin;display:grid;grid-gap:2.6vmin;gap:2.6vmin;
-  grid-template-columns:1fr;grid-template-rows:auto auto 1fr auto auto;
-  grid-template-areas:"top" "clock" "wx" "road" "gym"}
+  grid-template-columns:1fr;grid-template-rows:auto auto auto 1fr auto auto;
+  grid-template-areas:"top" "clock" "wx" "todo" "road" "gym"}
 @media (orientation:landscape){
   .board{grid-template-columns:minmax(0,5fr) minmax(0,6fr);grid-template-rows:auto auto auto 1fr;
-    grid-template-areas:"top top" "clock wx" "road wx" "gym wx"}
+    grid-template-areas:"top top" "clock wx" "road wx" "gym todo"}
 }
 .top{grid-area:top;display:grid;grid-template-columns:1fr auto;align-items:baseline;
   border-bottom:0.5vmin solid var(--ink);padding-bottom:1.4vmin}
@@ -85,6 +85,18 @@ body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:
 .rain .bar{position:absolute;left:0;right:0;bottom:0;background:var(--ink)}
 .rain .bar.hot{background:var(--fire)}
 .rain .col.now{color:var(--ink);font-weight:800}
+@media (orientation:portrait){ .board{grid-gap:2vmin;gap:2vmin;padding:2.4vmin 3.5vmin} .clock .time{font-size:19vmin} .city{grid-gap:0.9vmin;gap:0.9vmin} .city .temp{font-size:10vmin} .rain .track{height:5vmin} }
+.todo{grid-area:todo;display:none;align-self:start;border:0.3vmin solid var(--ink);border-radius:1.6vmin;padding:1.6vmin 2.4vmin}
+.todo.on{display:block}
+@media (orientation:landscape){ .todo{align-self:end} }
+.todo .head{display:grid;grid-template-columns:1fr auto;align-items:baseline;margin-bottom:0.8vmin}
+.todo .head span+span{font-size:1.8vmin;color:var(--mute)}
+.todo li{list-style:none;display:grid;grid-template-columns:13vmin minmax(0,1fr);grid-gap:1.4vmin;gap:1.4vmin;align-items:baseline;font-size:2.4vmin;font-weight:600;padding:0.6vmin 0;border-top:0.2vmin solid var(--line)}
+.todo li b{font-family:var(--display);font-weight:800;font-size:2.2vmin;font-variant-numeric:tabular-nums;color:var(--fire)}
+.todo li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.todo li.tmr,.todo li.past{color:var(--mute);font-weight:400}
+.todo li.tmr b,.todo li.past b{color:var(--mute)}
+.todo li.none{display:block;border-top:0;color:var(--mute);font-weight:400}
 </style>
   <div class="wx">
     <div class="city" id="c0"></div>
@@ -100,6 +112,11 @@ body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:
 .road .why{font-size:2.3vmin}
 @media (orientation:landscape){ .road{grid-template-columns:minmax(0,1fr)} .verdict{justify-self:start} }
 </style>
+  <div class="todo" id="todo">
+    <div class="head"><span class="label">Nhắc việc</span><span id="todoMore"></span></div>
+    <ul id="todoList"></ul>
+  </div>
+
   <div class="road">
     <div class="verdict" id="verdict">ĐANG TẢI</div>
     <div>
@@ -139,12 +156,12 @@ var CFG = {
     { name: 'Việt Trì', lat: 21.32, lon: 105.40 },
     { name: 'Hòa Bình', lat: 20.82, lon: 105.34 }
   ],
-  // Vòng xoay buổi tập và bài của từng buổi (theo giáo án trong My PT).
+  // Vòng xoay buổi tập và bài của từng buổi (theo giáo án trong My PT 2).
   gymOrder: ['Push', 'Pull', 'Leg'],
   gymMoves: {
-    Push: 'Chest Press · Pec Deck · Shoulder Press · Triceps Pushdown · Lateral Raise',
-    Pull: 'Lat Pulldown · Cable Row · Cable Bicep · Calf Raise',
-    Leg: 'Leg Press · Bulgarian Split Squat · Prone Leg Curl · Calf Raise'
+    Push: 'Chest Press · Shoulder Press · Pec Deck · Triceps Pushdown',
+    Pull: 'Lat Pulldown · Seated Row · Cable Bicep · Face Pull',
+    Leg: 'Leg Press · Leg Extension · Leg Curl'
   },
   refreshMin: 15,
   nightFrom: 22, nightTo: 5.5
@@ -242,12 +259,12 @@ function tick() {
     $('date').innerHTML = n.getDate() + ' tháng ' + (n.getMonth() + 1) + ', ' + n.getFullYear();
     var l = solarToLunar(n.getDate(), n.getMonth() + 1, n.getFullYear());
     $('lunar').innerHTML = 'Âm lịch ' + l.d + '/' + l.m + (l.leap ? ' nhuận' : '') + ' · năm ' + canChi(l.y);
-    renderGym();
+    renderGym(); renderTodo();
   }
 }
 
 /* ---------- Lịch tập: chạm để ghi, lưu ngay trên máy ---------- */
-var gym = { next: 'Push', log: [] };
+var gym = { next: 'Leg', log: [] };
 try { var g0 = JSON.parse(localStorage.getItem('fl_gym') || 'null'); if (g0 && g0.next && g0.log) { gym = g0; } } catch (e) {}
 function saveGym() { try { localStorage.setItem('fl_gym', JSON.stringify(gym)); } catch (e) {} }
 function dayKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -280,6 +297,48 @@ $('gymDone').onclick = function () {
   saveGym(); renderGym();
 };
 $('gymSwap').onclick = function () { gym.next = after(gym.next); saveGym(); renderGym(); };
+
+/* ---------- Nhắc việc: đọc lịch "Nhắc việc" qua cầu nối riêng, mã cầu nối chỉ lưu trên máy ---------- */
+var calId = '', todo = null;
+(function () {
+  var m = /[#&]cal=([A-Za-z0-9_-]+)/.exec(location.hash || '');
+  if (m) { calId = m[1]; }
+  try {
+    if (m) { localStorage.setItem('fl_cal', m[1]); } else { calId = localStorage.getItem('fl_cal') || ''; }
+    todo = JSON.parse(localStorage.getItem('fl_todo') || 'null');
+  } catch (e) {}
+})();
+function flTodo(res) {
+  if (res && res.ok && res.items) { todo = res; try { localStorage.setItem('fl_todo', JSON.stringify(res)); } catch (e) {} }
+  renderTodo();
+}
+function loadTodo() {
+  if (!calId) { return; }
+  var old = document.getElementById('todoJs'); if (old) { old.parentNode.removeChild(old); }
+  var s = document.createElement('script'); s.id = 'todoJs';
+  s.src = 'https://script.google.com/macros/s/' + calId + '/exec?callback=flTodo&t=' + new Date().getTime();
+  document.body.appendChild(s);
+}
+function renderTodo() {
+  var box = $('todo');
+  if (!calId) { box.className = 'todo'; return; }
+  box.className = 'todo on';
+  if (!todo) { $('todoList').innerHTML = '<li class="none">Đang tải lịch nhắc việc…</li>'; return; }
+  var n = new Date(), hm = pad(n.getHours()) + ':' + pad(n.getMinutes());
+  var diff = daysAgo(todo.day), list = [], max = 4, i;
+  for (i = 0; i < todo.items.length; i++) {
+    var it = todo.items[i], d = it.d - diff;
+    if (d === 0 || d === 1) { list.push({ t: it.t, h: it.h, d: d, past: d === 0 && !it.a && it.h && it.h < hm }); }
+  }
+  for (i = 0; list.length > max && i < list.length; ) { if (list[i].past) { list.splice(i, 1); } else { i++; } }
+  var html = '';
+  for (i = 0; i < list.length && i < max; i++) {
+    var x = list[i], when = x.d === 1 ? 'Mai' + (x.h ? ' ' + x.h : '') : (x.h || 'Cả ngày');
+    html += '<li class="' + (x.d === 1 ? 'tmr' : (x.past ? 'past' : '')) + '"><b>' + when + '</b><span>' + esc(x.t) + '</span></li>';
+  }
+  $('todoList').innerHTML = html || '<li class="none">Hôm nay và ngày mai không có việc nào.</li>';
+  $('todoMore').innerHTML = list.length > max ? '+' + (list.length - max) + ' việc nữa' : '';
+}
 
 /* ---------- Thời tiết (Open-Meteo, không cần khóa) ---------- */
 var WMO = { 0: 'Trời quang', 1: 'Ít mây', 2: 'Mây rải rác', 3: 'Nhiều mây', 45: 'Sương mù', 48: 'Sương mù',
@@ -393,7 +452,9 @@ try {
     data = saved.d; lastOk = new Date(saved.t); render();
   }
 } catch (e) {}
-tick(); refresh();
+tick(); refresh(); loadTodo();
+setInterval(loadTodo, CFG.refreshMin * 60 * 1000);
+setInterval(renderTodo, 60 * 1000);
 setInterval(tick, 5000);
 setInterval(refresh, CFG.refreshMin * 60 * 1000);
 setTimeout(function () { try { location.reload(); } catch (e) {} }, 6 * 3600 * 1000);
